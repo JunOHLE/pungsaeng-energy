@@ -163,6 +163,7 @@
   <input type="password" id="pw2In" class="field" placeholder="비밀번호 확인" autocomplete="new-password" style="display:none">
   <div class="err" id="err1"></div>
   <button class="btn dark" id="authBtn" onclick="submitAuth()">로그인</button>
+  <button class="btn warn" id="demoBtn" onclick="demoLogin()">교수님 · 심사위원 데모 로그인</button>
   <button class="link" id="resetLink" style="display:block;margin:0 auto" onclick="resetPw()">비밀번호 찾기</button>
   <div class="clock"><div class="t" id="time">00:00:00</div><div class="d" id="date"></div></div>
 </div>
@@ -240,9 +241,10 @@
   // ★ 가입을 허용할 학교 이메일 도메인 (@ 뒤 부분). 예: ['pungsaeng.hs.kr']  — 비워 두면 아무 이메일이나 가입돼요(테스트용).
   var ALLOWED_DOMAINS = ['ps.hs.kr'];
   // ★ 관리자 이메일 (이 계정으로 로그인하면 관리자 화면이 열려요)
-  var ADMIN_EMAILS = ['2025_10611@ps.hs.kr'];
-  // ★ 발표 때 강사님·교수님이 쓸 데모 계정 이메일 (학교 이메일이 없어도 허용)
-  var DEMO_EMAILS = [];
+  var ADMIN_EMAILS = ['2025_10611@ps.hs.kr', 'demo@ps.hs.kr'];
+  // ★ 발표 때 강사님·교수님이 쓸 데모 계정 이메일 (이메일 인증 없이 즉시 로그인, 관리자·일반·시뮬레이션 모두 가능)
+  var DEMO_EMAILS = ['demo@ps.hs.kr'];
+  var DEMO_PW = 'demo1234!';
   var CLASS_COUNT = 10;
 
   // 자동 종료: 오후 5시(17시)부터 다음날 아침 6시 전까지는 모든 반 기기가 꺼진 상태로 유지돼요.
@@ -295,8 +297,10 @@
   /* ===== 로그인 / 가입 (Firebase Authentication, 메일 인증 링크 방식) ===== */
   var authTab = 'in', resendUntil = 0;
   function emailOf(u) { return ((u && u.email) || '').toLowerCase(); }
-  function isAdmin() { return !!authUser && authUser.emailVerified && ADMIN_EMAILS.indexOf(emailOf(authUser)) >= 0; }
-  function loggedIn() { return !!authUser && authUser.emailVerified; }
+  function isDemo() { return !!authUser && DEMO_EMAILS.indexOf(emailOf(authUser)) >= 0; }
+  function verifiedOrDemo() { return !!authUser && (authUser.emailVerified || isDemo()); }
+  function isAdmin() { return verifiedOrDemo() && ADMIN_EMAILS.indexOf(emailOf(authUser)) >= 0; }
+  function loggedIn() { return verifiedOrDemo(); }
   function domainOk(email) {
     email = (email || '').toLowerCase();
     if (ADMIN_EMAILS.indexOf(email) >= 0 || DEMO_EMAILS.indexOf(email) >= 0) return true;
@@ -349,6 +353,22 @@
     err.textContent = ''; btn.disabled = true;
     job.catch(function (e) { err.textContent = authMsg(e); }).then(function () { btn.disabled = false; });
   }
+  function demoLogin() {
+    var err = document.getElementById('err1'), btn = document.getElementById('demoBtn');
+    if (!fbAuth) { err.textContent = '로그인 서비스를 불러오지 못했습니다. 새로고침해 주세요.'; return; }
+    var em = DEMO_EMAILS[0] || 'demo@ps.hs.kr';
+    err.textContent = ''; btn.disabled = true;
+    fbAuth.signInWithEmailAndPassword(em, DEMO_PW).catch(function (e) {
+      if (e.code === 'auth/user-not-found' || e.code === 'auth/invalid-credential' || e.code === 'auth/invalid-login-credentials') {
+        return fbAuth.createUserWithEmailAndPassword(em, DEMO_PW);
+      }
+      throw e;
+    }).catch(function (e) {
+      err.textContent = authMsg(e);
+    }).then(function () {
+      btn.disabled = false;
+    });
+  }
   function resetPw() {
     var em = document.getElementById('emIn').value.trim().toLowerCase(), err = document.getElementById('err1');
     if (!fbAuth) return;
@@ -375,10 +395,19 @@
   function route() {
     if (!authReady) return;
     if (!authUser) { stopBeat(); ssDel('user'); ssDel('logged'); show('login'); return; }
-    if (!authUser.emailVerified) { document.getElementById('vMail').textContent = authUser.email; show('verify'); return; }
+    if (!verifiedOrDemo()) { document.getElementById('vMail').textContent = authUser.email; show('verify'); return; }
     if (!domainOk(authUser.email)) { document.getElementById('err1').textContent = '학교 이메일(@ps.hs.kr)만 사용할 수 있습니다.'; fbAuth.signOut(); return; }
     var p = myProfile();
-    if (!p || !p.name) { goProfile(isAdmin() ? 'admin' : 'user', true); return; }
+    if (!p || !p.name) {
+      if (isDemo()) {
+        var defDemo = { name: '가천대 교수님', photo: null };
+        lsSet(profKey(), defDemo);
+        enterApp(defDemo.name);
+        return;
+      }
+      goProfile(isAdmin() ? 'admin' : 'user', true);
+      return;
+    }
     enterApp(p.name);
   }
   function enterApp(name) {
@@ -639,14 +668,14 @@
     return '<div class="tile' + (on ? ' on' : '') + '"><div class="tile-row">' +
       '<div class="tile-ic">' + ICON[key] + '</div>' +
       '<div class="tile-tx"><div class="tile-name">' + name + '</div><div class="tile-st">' + stText + '</div></div>' +
-      '<button class="sw" aria-label="' + name + ' 켜기/끄기" onclick="toggleDev(\'' + key + '\')"></button></div>' + (extra || '') + '</div>';
+      '<button class="sw" aria-label="' + name + ' 켜기/끄기" onclick="toggleDev('' + key + '')"></button></div>' + (extra || '') + '</div>';
   }
   function renderRoom() {
     var ac = room.ac, n = countOn(room);
     var acStat = ac.on ? ('켜짐 · ' + (ac.mode === 'heat' ? '난방' : '냉방') + ' ' + ac.temp + '℃') : '꺼짐';
     var acExtra = ac.on ? '<div class="acopt"><div class="seg">' +
-      '<button class="' + (ac.mode !== 'heat' ? 'sel' : '') + '" onclick="setMode(\'cool\')">냉방</button>' +
-      '<button class="' + (ac.mode === 'heat' ? 'sel' : '') + '" onclick="setMode(\'heat\')">난방</button></div>' +
+      '<button class="' + (ac.mode !== 'heat' ? 'sel' : '') + '" onclick="setMode('cool')">냉방</button>' +
+      '<button class="' + (ac.mode === 'heat' ? 'sel' : '') + '" onclick="setMode('heat')">난방</button></div>' +
       '<div class="temp"><button onclick="stepTemp(-1)">−</button><b>' + ac.temp + '℃</b><button onclick="stepTemp(1)">+</button></div></div>' : '';
     document.getElementById('roomTiles').innerHTML =
       tile('ac', '에어컨', ac.on, acStat, acExtra) +
