@@ -668,14 +668,14 @@
     return '<div class="tile' + (on ? ' on' : '') + '"><div class="tile-row">' +
       '<div class="tile-ic">' + ICON[key] + '</div>' +
       '<div class="tile-tx"><div class="tile-name">' + name + '</div><div class="tile-st">' + stText + '</div></div>' +
-      '<button class="sw" aria-label="' + name + ' 켜기/끄기" onclick="toggleDev('' + key + '')"></button></div>' + (extra || '') + '</div>';
+      '<button class="sw" aria-label="' + name + ' 켜기/끄기" onclick="toggleDev(\'' + key + '\')"></button></div>' + (extra || '') + '</div>';
   }
   function renderRoom() {
     var ac = room.ac, n = countOn(room);
     var acStat = ac.on ? ('켜짐 · ' + (ac.mode === 'heat' ? '난방' : '냉방') + ' ' + ac.temp + '℃') : '꺼짐';
     var acExtra = ac.on ? '<div class="acopt"><div class="seg">' +
-      '<button class="' + (ac.mode !== 'heat' ? 'sel' : '') + '" onclick="setMode('cool')">냉방</button>' +
-      '<button class="' + (ac.mode === 'heat' ? 'sel' : '') + '" onclick="setMode('heat')">난방</button></div>' +
+      '<button class="' + (ac.mode !== 'heat' ? 'sel' : '') + '" onclick="setMode(\'cool\')">냉방</button>' +
+      '<button class="' + (ac.mode === 'heat' ? 'sel' : '') + '" onclick="setMode(\'heat\')">난방</button></div>' +
       '<div class="temp"><button onclick="stepTemp(-1)">−</button><b>' + ac.temp + '℃</b><button onclick="stepTemp(1)">+</button></div></div>' : '';
     document.getElementById('roomTiles').innerHTML =
       tile('ac', '에어컨', ac.on, acStat, acExtra) +
