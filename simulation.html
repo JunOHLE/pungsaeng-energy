@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시뮬레이션 - 풍생고 에너지 지킴이</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#f2f2f2; --ink:#161616; --sub:#8a8a8a; --line:#ebebeb; --box:#fafafa; --accent:#c9246a; --soft:#f3c9dc; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Noto Sans KR','Malgun Gothic',sans-serif; background:var(--bg); color:var(--ink); padding:20px; display:flex; justify-content:center; -webkit-font-smoothing:antialiased; }
+  .card { width:100%; max-width:520px; background:#fff; border-radius:24px; padding:30px 28px 26px; box-shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 28px rgba(0,0,0,.05); }
+  .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  .top h1 { font-size:17px; font-weight:700; }
+  .back { font-size:14px; color:#555; text-decoration:none; padding:6px 10px 6px 0; }
+  .back:hover { color:var(--ink); }
+  .note { font-size:12px; background:#f6f6f6; color:#777; border-radius:10px; padding:10px 12px; margin-bottom:14px; line-height:1.6; }
+  .seg { display:flex; background:#f3f3f3; border-radius:12px; padding:3px; margin-bottom:18px; }
+  .seg button { flex:1; font-family:inherit; font-size:14px; padding:10px 6px; border:none; border-radius:10px; background:none; color:#777; cursor:pointer; }
+  .seg button.sel { background:#fff; color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.1); }
+  .pane { display:none; } .pane.on { display:block; }
+  h2 { font-size:15px; font-weight:700; margin:20px 0 10px; }
+  h2:first-child { margin-top:0; }
+  p.t { font-size:13.5px; color:#555; line-height:1.7; }
+
+  /* 구조 */
+  .node { display:flex; align-items:center; gap:12px; border:1px solid var(--line); border-radius:14px; padding:13px 15px; background:#fff; }
+  .node b { font-size:14.5px; display:block; }
+  .node span.d { font-size:12px; color:var(--sub); display:block; margin-top:2px; }
+  .node .tx { flex:1; min-width:0; }
+  .chip { font-size:11px; padding:3px 9px; border-radius:999px; white-space:nowrap; background:#f0f0f0; color:#777; }
+  .chip.ok { background:#e6f6ec; color:#1b8a4b; }
+  .arrow { text-align:center; color:#c4c4c4; font-size:13px; line-height:1.9; }
+
+  /* 스위치 */
+  .row { display:flex; align-items:center; justify-content:space-between; padding:11px 0; border-bottom:1px solid var(--line); font-size:14.5px; }
+  .row:last-child { border-bottom:none; }
+  .sw { position:relative; width:46px; height:28px; border-radius:14px; border:none; background:#dcdcdc; cursor:pointer; flex:none; transition:background .15s; }
+  .sw::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.22); transition:left .15s; }
+  .sw.on { background:var(--accent); } .sw.on::after { left:21px; }
+  select, input[type=number] { font-family:inherit; font-size:14.5px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--box); color:var(--ink); }
+  input[type=number] { width:92px; text-align:right; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .mini { font-family:inherit; font-size:13px; padding:7px 13px; border-radius:999px; border:none; background:#f3f3f3; cursor:pointer; color:var(--ink); }
+  .mini:hover { background:#ebebeb; }
+  .btn { display:block; width:100%; padding:14px; font-size:15px; font-family:inherit; font-weight:500; border:none; border-radius:12px; cursor:pointer; background:#1a1a1a; color:#fff; margin-top:12px; }
+  .btn:disabled { background:#f3f3f3; color:#bbb; cursor:default; }
+  .btn.light { background:#f3f3f3; color:var(--ink); margin-top:8px; }
+
+  /* 규칙 */
+  .chk { display:flex; align-items:center; gap:10px; font-size:14px; padding:8px 0; color:#999; }
+  .chk i { width:10px; height:10px; border-radius:50%; background:#d6d6d6; flex:none; }
+  .chk.met { color:var(--ink); } .chk.met i { background:var(--accent); }
+  .res { border-radius:14px; padding:14px 16px; margin-top:10px; font-size:14px; line-height:1.6; background:#f6f6f6; color:#666; }
+  .res.bad { background:#fdeef5; color:var(--accent); } .res.bad b { font-size:15px; }
+  .steps { margin-top:14px; }
+  .step { display:flex; gap:10px; align-items:center; font-size:13.5px; padding:7px 0; color:#b0b0b0; }
+  .step i { width:22px; height:22px; border-radius:50%; background:#eee; color:#fff; font-style:normal; font-size:11px; display:flex; align-items:center; justify-content:center; flex:none; }
+  .step.act { color:var(--ink); } .step.act i { background:var(--accent); }
+  .step.done { color:#555; } .step.done i { background:#1b8a4b; }
+  .log { font-size:12.5px; color:#777; line-height:1.8; max-height:130px; overflow:auto; background:var(--box); border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  .log div b { color:var(--ink); font-weight:500; margin-right:6px; }
+
+  /* 계산 */
+  .res2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:6px; }
+  .m { background:var(--box); border:1px solid var(--line); border-radius:14px; padding:13px 14px; }
+  .m small { display:block; font-size:11.5px; color:var(--sub); }
+  .m b { font-size:19px; display:block; margin-top:3px; }
+  .m b em { font-size:12px; font-style:normal; font-weight:400; color:var(--sub); margin-left:3px; }
+  .formula { font-size:12px; color:#777; background:#f6f6f6; border-radius:10px; padding:10px 12px; line-height:1.8; margin-top:12px; }
+  .lab { display:flex; align-items:center; gap:8px; font-size:14px; }
+  .lab input { accent-color:var(--accent); width:16px; height:16px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="top"><a class="back" href="index.html">← 돌아가기</a><h1>시뮬레이션</h1></div>
+  <div class="note">실제 기기를 제어하지 않는 <b>가상 화면</b>입니다. 시스템이 어떤 원리로 낭비를 찾고 줄이는지 보여주기 위한 것입니다.</div>
+  <div class="seg" id="tabs">
+    <button class="sel" data-t="p1">구조</button>
+    <button data-t="p2">규칙 시험</button>
+    <button data-t="p3">절약 계산</button>
+  </div>
+
+  <!-- 1. 구조 -->
+  <div class="pane on" id="p1">
+    <h2>전체 연결 구조</h2>
+    <div class="node"><div class="tx"><b>웹 사이트 (이 앱)</b><span class="d">상태 확인, 점검 목록, 명령 내리기</span></div><span class="chip ok">구현됨</span></div>
+    <div class="arrow">↕ 상태 · 명령</div>
+    <div class="node"><div class="tx"><b>Firebase (클라우드)</b><span class="d">반별 상태와 명령을 저장하는 중간 저장소</span></div><span class="chip ok">구현됨</span></div>
+    <div class="arrow">↕ 상태 · 명령</div>
+    <div class="node"><div class="tx"><b>현장 제어기 (ESP32 등)</b><span class="d">센서 값을 올리고, 명령을 받아 실행</span></div><span class="chip">확장 단계</span></div>
+    <div class="arrow">↑ 센서 값 &nbsp;&nbsp; ↓ 명령</div>
+    <div class="node"><div class="tx"><b>센서 (사람 · 밝기)</b><span class="d">인체감지(PIR)로 사람 유무, 조도 센서로 불 켜짐</span></div><span class="chip">확장 단계</span></div>
+    <div class="arrow">↓ 명령</div>
+    <div class="node"><div class="tx"><b>통신 게이트웨이 (Modbus · BACnet 등)</b><span class="d">명령을 에어컨이 알아듣는 신호로 변환</span></div><span class="chip">확장 단계</span></div>
+    <div class="arrow">↓</div>
+    <div class="node"><div class="tx"><b>에어컨 · 선풍기 · 조명</b><span class="d">실제 기기</span></div><span class="chip">확장 단계</span></div>
+    <h2>왜 확장 단계로 두었나</h2>
+    <p class="t">학교 에어컨은 리모컨 신호를 복사하는 방식이 아니라, 별도의 조작기와 통신으로 관리되는 설비입니다. 외부 프로그램과 연결하려면 학교와 관리 업체의 허락과 설치 작업이 필요합니다. 그래서 이 앱은 <b>상태 기록과 점검, 판단 규칙</b>까지 구현하고, 실제 제어는 연동이 허용될 때 이어 붙일 수 있도록 구조만 설계했습니다.</p>
+  </div>
+
+  <!-- 2. 규칙 시험 -->
+  <div class="pane" id="p2">
+    <h2>가상 교실</h2>
+    <div class="row"><span>지금 상황</span>
+      <select id="ctx"><option value="class">수업 중</option><option value="move" selected>이동수업 중</option><option value="after">오후 5시 이후</option></select></div>
+    <div class="row"><span>에어컨</span><button class="sw on" id="s-ac"></button></div>
+    <div class="row"><span>교실 불</span><button class="sw on" id="s-light"></button></div>
+    <div class="row"><span>선풍기</span><button class="sw on" id="s-fan"></button></div>
+    <div class="row"><span>사람 감지 (센서)</span><button class="sw" id="s-ppl"></button></div>
+    <div style="padding:10px 0 2px"><div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px"><span>사람이 없었던 시간</span><b id="minLab">12분</b></div>
+      <input type="range" id="mins" min="0" max="30" value="12">
+      <div style="margin-top:8px"><button class="mini" id="plus">+10분 빨리 감기</button></div></div>
+
+    <h2>판단 규칙 <span style="font-weight:400;color:var(--sub);font-size:12px">(무인 기준 10분)</span></h2>
+    <div class="chk" id="c1"><i></i>이동수업 중이거나 오후 5시 이후</div>
+    <div class="chk" id="c2"><i></i>사람이 10분 이상 감지되지 않음</div>
+    <div class="chk" id="c3"><i></i>켜져 있는 기기가 있음</div>
+    <div class="res" id="res"></div>
+    <button class="btn" id="send">종료 명령 보내기 (시뮬레이션)</button>
+    <div class="steps" id="steps"></div>
+    <button class="btn light" id="reset">처음 상태로</button>
+
+    <h2>기록</h2>
+    <div class="log" id="log"><div>아직 기록이 없습니다.</div></div>
+  </div>
+
+  <!-- 3. 절약 계산 -->
+  <div class="pane" id="p3">
+    <h2>입력값 <span style="font-weight:400;color:var(--sub);font-size:12px">(모두 가정값, 직접 수정 가능)</span></h2>
+    <div class="row"><span>적용할 반 수</span><input type="number" id="n-cls" value="30" min="0"></div>
+    <div class="row"><span>하루 낭비 시간 (시간/반)</span><input type="number" id="n-hr" value="1" min="0" step="0.1"></div>
+    <div class="row"><span>연간 사용일 수</span><input type="number" id="n-day" value="180" min="0"></div>
+    <div class="row"><label class="lab"><input type="checkbox" id="k-ac" checked>에어컨 소비전력 (kW)</label><input type="number" id="w-ac" value="2" min="0" step="0.1"></div>
+    <div class="row"><label class="lab"><input type="checkbox" id="k-li" checked>교실 불 소비전력 (kW)</label><input type="number" id="w-li" value="0.4" min="0" step="0.05"></div>
+    <div class="row"><label class="lab"><input type="checkbox" id="k-fa" checked>선풍기 소비전력 (kW)</label><input type="number" id="w-fa" value="0.06" min="0" step="0.01"></div>
+    <div class="row"><span>전력 배출계수 (kgCO₂/kWh)</span><input type="number" id="n-ef" value="0.45" min="0" step="0.01"></div>
+    <div class="row"><span>전기요금 단가 (원/kWh)</span><input type="number" id="n-pr" value="150" min="0"></div>
+
+    <h2>예상 절감 효과</h2>
+    <div class="res2">
+      <div class="m"><small>하루 절감 전력</small><b id="o-day">0<em>kWh</em></b></div>
+      <div class="m"><small>연간 절감 전력</small><b id="o-yr">0<em>kWh</em></b></div>
+      <div class="m"><small>연간 탄소 감축</small><b id="o-co">0<em>kgCO₂</em></b></div>
+      <div class="m"><small>연간 전기요금</small><b id="o-won">0<em>원</em></b></div>
+    </div>
+    <div class="formula">
+      절감 전력(kWh) = 반 수 × 낭비 시간(h) × 기기 소비전력 합(kW) × 사용일 수<br>
+      탄소 감축량(kgCO₂) = 절감 전력(kWh) × 배출계수<br>
+      전기요금(원) = 절감 전력(kWh) × 단가
+    </div>
+    <p class="t" style="margin-top:12px;font-size:12.5px;color:#888">소비전력, 배출계수, 단가는 예시로 넣은 가정값입니다. 발표 전에 제품 사양서와 공식 자료의 값으로 바꿔 주세요.</p>
+  </div>
+</div>
+
+<script>
+  /* 탭 */
+  document.getElementById('tabs').addEventListener('click', function (e) {
+    var t = e.target.getAttribute('data-t'); if (!t) return;
+    var bs = this.querySelectorAll('button'), ps = document.querySelectorAll('.pane');
+    for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].getAttribute('data-t') === t ? 'sel' : '';
+    for (var j = 0; j < ps.length; j++) ps[j].className = ps[j].id === t ? 'pane on' : 'pane';
+  });
+  function $(id) { return document.getElementById(id); }
+
+  /* 규칙 시험 */
+  var TH = 10;
+  var st = { ctx: 'move', ac: true, light: true, fan: true, ppl: false, mins: 12, busy: false };
+  var STEPS = ['명령 생성 (사이트)', 'Firebase에 저장', '현장 제어기가 수신', '게이트웨이로 전송', '기기에 반영 (종료)'];
+
+  function waste() {
+    return { c1: st.ctx !== 'class', c2: !st.ppl && st.mins >= TH, c3: st.ac || st.light || st.fan };
+  }
+  function render() {
+    ['ac', 'light', 'fan', 'ppl'].forEach(function (k) { $('s-' + k).className = 'sw' + (st[k] ? ' on' : ''); });
+    $('minLab').textContent = st.mins + '분'; $('mins').value = st.mins; $('mins').disabled = st.ppl || st.busy;
+    var w = waste();
+    $('c1').className = 'chk' + (w.c1 ? ' met' : ''); $('c2').className = 'chk' + (w.c2 ? ' met' : ''); $('c3').className = 'chk' + (w.c3 ? ' met' : '');
+    var all = w.c1 && w.c2 && w.c3, res = $('res');
+    if (all) {
+      var on = []; if (st.ac) on.push('에어컨'); if (st.light) on.push('교실 불'); if (st.fan) on.push('선풍기');
+      res.className = 'res bad'; res.innerHTML = '<b>낭비로 판단됨</b><br>사람이 없는데 켜져 있는 기기: ' + on.join(', ') + '. 점검 목록에 올리고 종료 명령을 만듭니다.';
+    } else {
+      var why = !w.c3 ? '켜져 있는 기기가 없습니다.' : st.ppl ? '사람이 있어 종료하지 않습니다.' : !w.c1 ? '수업 중이라 종료 대상이 아닙니다.' : '아직 ' + TH + '분이 지나지 않았습니다.';
+      res.className = 'res'; res.innerHTML = '<b>정상</b><br>' + why;
+    }
+    $('send').disabled = !all || st.busy;
+  }
+  function addLog(msg) {
+    var d = new Date(), t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+    var l = $('log'); if (l.textContent.indexOf('아직 기록이') === 0) l.innerHTML = '';
+    var x = document.createElement('div'); x.innerHTML = '<b>' + t + '</b>' + msg; l.insertBefore(x, l.firstChild);
+  }
+  function drawSteps(n) {
+    var h = '';
+    for (var i = 0; i < STEPS.length; i++) h += '<div class="step ' + (i < n ? 'done' : i === n ? 'act' : '') + '"><i>' + (i + 1) + '</i>' + STEPS[i] + '</div>';
+    $('steps').innerHTML = h;
+  }
+  function send() {
+    var w = waste(); if (!(w.c1 && w.c2 && w.c3) || st.busy) return;
+    st.busy = true; render(); addLog('낭비 판단 → 종료 명령 생성');
+    var i = 0;
+    (function next() {
+      drawSteps(i);
+      if (i >= STEPS.length) {
+        st.ac = st.light = st.fan = false; st.busy = false; render(); drawSteps(STEPS.length);
+        addLog('종료 명령 실행 완료 (시뮬레이션)'); return;
+      }
+      i++; setTimeout(next, 650);
+    })();
+  }
+  ['ac', 'light', 'fan', 'ppl'].forEach(function (k) {
+    $('s-' + k).onclick = function () { if (st.busy) return; st[k] = !st[k]; if (k === 'ppl' && st.ppl) st.mins = 0; render(); };
+  });
+  $('ctx').onchange = function () { st.ctx = this.value; render(); };
+  $('mins').oninput = function () { st.mins = +this.value; render(); };
+  $('plus').onclick = function () { if (st.busy || st.ppl) return; st.mins = Math.min(30, st.mins + 10); render(); };
+  $('send').onclick = send;
+  $('reset').onclick = function () {
+    if (st.busy) return;
+    st = { ctx: 'move', ac: true, light: true, fan: true, ppl: false, mins: 12, busy: false };
+    $('ctx').value = 'move'; $('steps').innerHTML = ''; render();
+  };
+  render();
+
+  /* 절약 계산 */
+  function num(id) { var v = parseFloat($(id).value); return isFinite(v) && v > 0 ? v : 0; }
+  function fmt(n, d) { return n.toLocaleString('ko-KR', { maximumFractionDigits: d }); }
+  function calc() {
+    var kw = ($('k-ac').checked ? num('w-ac') : 0) + ($('k-li').checked ? num('w-li') : 0) + ($('k-fa').checked ? num('w-fa') : 0);
+    var day = num('n-cls') * num('n-hr') * kw, yr = day * num('n-day');
+    $('o-day').innerHTML = fmt(day, 1) + '<em>kWh</em>';
+    $('o-yr').innerHTML = fmt(yr, 0) + '<em>kWh</em>';
+    $('o-co').innerHTML = fmt(yr * num('n-ef'), 0) + '<em>kgCO₂</em>';
+    $('o-won').innerHTML = fmt(yr * num('n-pr'), 0) + '<em>원</em>';
+  }
+  var ids = ['n-cls', 'n-hr', 'n-day', 'k-ac', 'w-ac', 'k-li', 'w-li', 'k-fa', 'w-fa', 'n-ef', 'n-pr'];
+  ids.forEach(function (id) { $(id).addEventListener('input', calc); $(id).addEventListener('change', calc); });
+  calc();
+</script>
+</body>
+</html>

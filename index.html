@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>풍생고 에너지 지킴이</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- Firebase (접속기록을 모든 기기에서 모아 보고 싶을 때만 사용, 아래 FIREBASE_CONFIG 참고) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<style>
+  :root { --bg:#f2f2f2; --ink:#161616; --sub:#8a8a8a; --line:#ebebeb; --box:#fafafa; --accent:#c9246a; --soft:#f3c9dc; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body {
+    font-family:'Noto Sans KR','Malgun Gothic',sans-serif; background:var(--bg); color:var(--ink);
+    min-height:100vh; min-height:100dvh; display:flex; align-items:center; justify-content:center; padding:20px;
+    -webkit-font-smoothing:antialiased;
+  }
+  button { -webkit-tap-highlight-color:transparent; }
+  .card { display:none; width:100%; max-width:420px; background:#fff; border-radius:24px; padding:38px 32px 26px;
+    box-shadow:0 1px 2px rgba(0,0,0,.04), 0 8px 28px rgba(0,0,0,.05); }
+  .card.on { display:block; }
+  .card.wide { max-width:480px; }
+  h1 { font-size:21px; font-weight:700; text-align:center; letter-spacing:-.2px; }
+  .desc { font-size:14px; color:var(--sub); text-align:center; margin:6px 0 26px; }
+
+  /* PIN */
+  .pin { display:flex; gap:8px; margin-bottom:10px; }
+  .pin input { flex:1; min-width:0; height:56px; text-align:center; font-size:22px; font-family:inherit; color:var(--ink);
+    background:var(--box); border:1px solid var(--line); border-radius:12px; }
+  .pin input:focus { outline:none; border-color:var(--accent); background:#fff; }
+  .pin.shake { animation:shake .3s; }
+  @keyframes shake { 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+  .err { min-height:20px; margin-bottom:10px; text-align:center; font-size:13px; color:var(--accent); }
+
+  /* 로그인 */
+  .tabs { display:flex; background:#f3f3f3; border-radius:12px; padding:3px; margin-bottom:16px; }
+  .tabs button { flex:1; font-family:inherit; font-size:14px; padding:10px; border:none; border-radius:10px; background:none; color:#777; cursor:pointer; }
+  .tabs button.sel { background:#fff; color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.1); }
+  .field { display:block; width:100%; padding:14px 16px; font-size:16px; font-family:inherit; background:var(--box); border:1px solid var(--line); border-radius:12px; margin-bottom:10px; }
+  .field:focus { outline:none; border-color:var(--accent); background:#fff; }
+  .vmail { font-weight:700; color:var(--ink); word-break:break-all; }
+  /* 버튼 */
+  .btn { display:block; width:100%; padding:15px; font-size:15px; font-family:inherit; font-weight:500; color:var(--ink);
+    background:#f3f3f3; border:none; border-radius:12px; cursor:pointer; margin-bottom:10px; }
+  .btn:hover { background:#ebebeb; }
+  .btn.dark { background:#1a1a1a; color:#fff; }
+  .btn.dark:hover { background:#000; }
+  .btn.warn { background:#fdeef5; color:var(--accent); font-weight:700; }
+  .btn.warn:hover { background:#fbe0ed; }
+  .btn.off { background:#f6f6f6; color:#bbb; cursor:default; }
+  .pill { display:block; margin:0 auto 18px; font-family:inherit; font-size:13px; padding:8px 18px; border-radius:999px;
+    background:#f3f3f3; border:none; cursor:pointer; color:var(--ink); }
+  .pill:hover { background:#ebebeb; }
+  .chip { font-family:inherit; font-size:13px; padding:7px 14px; border-radius:999px; background:#f3f3f3; border:none; cursor:pointer; color:var(--ink); }
+  .chip:hover { background:#ebebeb; }
+
+  .clock { text-align:center; border-top:1px solid var(--line); margin-top:22px; padding-top:18px; }
+  .clock .t { font-size:24px; font-weight:700; letter-spacing:5px; }
+  .clock .d { font-size:12px; color:#b0b0b0; margin-top:4px; }
+  .foot { border-top:1px solid var(--line); margin-top:16px; padding-top:14px; text-align:center; font-size:12px; color:#b0b0b0; }
+
+  /* 상단바 */
+  .top { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:20px; min-height:36px; }
+  .top h2 { font-size:17px; font-weight:700; }
+  .small { font-family:inherit; font-size:14px; padding:6px 10px 6px 0; cursor:pointer; background:none; border:none; color:#555; }
+  .small:hover { color:var(--ink); }
+  .link { background:none; border:none; font-family:inherit; font-size:13px; color:var(--sub); cursor:pointer; padding:6px 7px; white-space:nowrap; }
+  .link:hover { color:var(--ink); }
+  .acts { display:flex; align-items:center; flex:none; margin-right:-7px; }
+
+  /* 프로필 */
+  .avatar { width:96px; height:96px; border-radius:50%; background:#f3f3f3 center/cover no-repeat;
+    margin:0 auto 12px; display:flex; align-items:center; justify-content:center; color:#c4c4c4; font-size:12px; }
+  .avatar.sm { width:34px; height:34px; margin:0; font-size:0; flex:none; }
+  .nameinput { width:100%; padding:14px 16px; font-size:16px; font-family:inherit; text-align:center;
+    background:var(--box); border:1px solid var(--line); border-radius:12px; margin:0 0 12px; }
+  .nameinput:focus { outline:none; border-color:var(--accent); background:#fff; }
+  .hiddenfile { position:absolute; left:-9999px; width:1px; height:1px; opacity:0; }
+  .hint { font-size:12px; color:#b0b0b0; text-align:center; margin-bottom:14px; line-height:1.6; }
+
+  /* 홈 */
+  .who { display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+  .who b { font-size:15px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .grade-btn { position:relative; display:block; width:100%; margin-bottom:10px; padding:22px 24px; text-align:left; font-family:inherit;
+    font-size:22px; font-weight:700; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:16px; cursor:pointer; }
+  .grade-btn::after { content:'›'; position:absolute; right:22px; top:50%; transform:translateY(-52%); font-size:28px; font-weight:400; color:#c8c8c8; }
+  a.grade-btn { text-decoration:none; }
+  .grade-btn span { display:block; margin-top:3px; font-size:13px; font-weight:400; color:var(--sub); }
+  .grade-btn:hover, .class-btn:hover { border-color:var(--accent); }
+  .class-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .class-btn { height:66px; font-family:inherit; font-size:18px; font-weight:700; color:var(--ink); background:#fff; border:1px solid var(--line); border-radius:14px; cursor:pointer; }
+  .class-btn span { display:block; font-size:12px; font-weight:400; color:#b0b0b0; margin-top:3px; min-height:15px; }
+  .class-btn span.on { color:var(--accent); font-weight:500; }
+
+  /* 교실 화면 */
+  .summary { text-align:center; font-size:13px; color:var(--sub); margin:-4px 0 16px; }
+  .summary b { color:var(--accent); }
+  .tile { background:var(--box); border:1px solid var(--line); border-radius:16px; padding:15px 18px; margin-bottom:10px; }
+  .tile.on { background:#fff; border-color:var(--soft); }
+  .tile-row { display:flex; align-items:center; gap:14px; }
+  .tile-ic svg { width:30px; height:30px; stroke:#bdbdbd; fill:none; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; display:block; }
+  .tile.on .tile-ic svg { stroke:var(--accent); }
+  .tile-tx { flex:1; min-width:0; }
+  .tile-name { font-size:16px; font-weight:700; }
+  .tile-st { font-size:12.5px; color:#b0b0b0; margin-top:2px; }
+  .tile.on .tile-st { color:var(--accent); }
+  .sw { position:relative; width:50px; height:30px; border-radius:15px; border:none; background:#dcdcdc; cursor:pointer; flex:none; transition:background .15s; }
+  .sw::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.22); transition:left .15s; }
+  .tile.on .sw { background:var(--accent); }
+  .tile.on .sw::after { left:23px; }
+  .acopt { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; padding-top:14px; border-top:1px solid var(--line); }
+  .seg { display:flex; background:#f3f3f3; border-radius:10px; padding:3px; }
+  .seg button { font-family:inherit; font-size:13px; padding:7px 14px; border:none; border-radius:8px; background:none; color:#777; cursor:pointer; }
+  .seg button.sel { background:#fff; color:var(--ink); font-weight:700; box-shadow:0 1px 2px rgba(0,0,0,.1); }
+  .temp { display:flex; align-items:center; gap:10px; }
+  .temp b { font-size:18px; min-width:48px; text-align:center; }
+  .temp button { width:34px; height:34px; font-size:18px; font-family:inherit; border:none; border-radius:10px; background:#f3f3f3; cursor:pointer; }
+  .temp button:hover { background:#ebebeb; }
+  .meta { font-size:12px; color:#b0b0b0; text-align:center; margin-top:4px; line-height:1.7; }
+
+  /* 공지 배너 */
+  #banner { display:none; position:fixed; top:0; left:0; right:0; z-index:20; background:#fff0f6; color:var(--accent);
+    border-bottom:1px solid var(--soft); padding:10px 16px; font-size:13px; line-height:1.55; text-align:center; }
+  #banner b { font-size:15px; }
+  body.hasBanner { padding-top:88px; }
+
+  /* 접속 기록 */
+  .dev { display:inline-flex; align-items:center; gap:3px; margin-left:7px; color:#ee4b94; font-size:14px; font-weight:700; vertical-align:middle; white-space:nowrap; }
+  .dev svg { width:15px; height:15px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; vertical-align:middle; }
+  .dot.on { background:#22c55e; } .dot.off { background:#ef4444; }
+  .away { color:#ef4444; font-size:12px; margin-left:4px; }
+  .del { font-family:inherit; font-size:12px; padding:5px 10px; border:none; background:#f6f6f6; border-radius:8px; color:#c33; cursor:pointer; }
+  .del:hover { background:#fdeaea; }
+  .cnt { color:var(--sub); font-size:12px; }
+  .notice { font-size:12px; background:#f6f6f6; color:#777; border-radius:10px; padding:10px 12px; margin-bottom:14px; line-height:1.6; }
+  .logbox { max-height:52vh; overflow:auto; border:1px solid var(--line); border-radius:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { padding:11px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { position:sticky; top:0; background:#fafafa; font-weight:500; color:var(--sub); font-size:12px; }
+  tr:last-child td { border-bottom:none; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:8px; background:#f0f0f0; }
+  .tag.adm { background:#fde4ef; color:var(--accent); }
+  .empty { padding:30px; text-align:center; color:#b0b0b0; font-size:14px; }
+
+  #toast { position:fixed; bottom:28px; left:50%; transform:translateX(-50%); background:#222; color:#fff; padding:10px 18px; border-radius:12px;
+    font-size:14px; display:none; z-index:30; max-width:90%; text-align:center; line-height:1.5; }
+  @media (max-width:480px) { .card { padding:32px 22px 22px; } }
+</style>
+</head>
+<body>
+<div id="banner"></div>
+
+<!-- 1. 로그인 / 가입 -->
+<div class="card on" id="login">
+  <h1>풍생고 에너지 지킴이</h1>
+  <p class="desc" id="loginDesc">학교 이메일로 로그인</p>
+  <div class="tabs"><button id="tabIn" class="sel" onclick="setTab('in')">로그인</button><button id="tabUp" onclick="setTab('up')">회원가입</button></div>
+  <input type="email" id="emIn" class="field" placeholder="이메일 (@ps.hs.kr)" autocomplete="email" autocapitalize="off" spellcheck="false">
+  <input type="password" id="pwIn" class="field" placeholder="비밀번호" autocomplete="current-password">
+  <input type="password" id="pw2In" class="field" placeholder="비밀번호 확인" autocomplete="new-password" style="display:none">
+  <div class="err" id="err1"></div>
+  <button class="btn dark" id="authBtn" onclick="submitAuth()">로그인</button>
+  <button class="link" id="resetLink" style="display:block;margin:0 auto" onclick="resetPw()">비밀번호 찾기</button>
+  <div class="clock"><div class="t" id="time">00:00:00</div><div class="d" id="date"></div></div>
+</div>
+
+<!-- 2. 메일 인증 대기 -->
+<div class="card" id="verify">
+  <h1>이메일 인증</h1>
+  <p class="desc"><span class="vmail" id="vMail"></span><br>인증 메일을 보냈습니다.<br>메일의 링크를 누른 뒤 아래 버튼을 눌러 주세요.</p>
+  <p class="hint">메일이 보이지 않으면 스팸함을 확인하세요.</p>
+  <div class="err" id="errV"></div>
+  <button class="btn dark" onclick="checkVerified()">인증 완료</button>
+  <button class="btn" onclick="resendMail()">인증 메일 다시 보내기</button>
+  <button class="link" style="display:block;margin:0 auto" onclick="logout()">로그아웃</button>
+</div>
+
+<!-- 4. 관리자 페이지 -->
+<div class="card wide" id="admin" style="max-width:780px">
+  <div class="top">
+    <div class="who"><div class="avatar sm" id="avatarAdm"></div><b id="admName"></b></div>
+    <div class="acts"><button class="link" onclick="goProfile('admin', false)">프로필</button><button class="link" onclick="logout()">나가기</button></div>
+  </div>
+  <button class="btn dark" onclick="show('home')">학년 · 반 보기</button>
+  <a class="btn" href="simulation.html" style="text-decoration:none;text-align:center">시뮬레이션</a>
+  <div class="top"><h2>접속 기록</h2><button class="chip" onclick="renderLogs()">새로고침</button></div>
+  <div class="notice" id="logNotice"></div>
+  <div class="logbox" id="logBox"></div>
+</div>
+
+<!-- 5. 프로필 설정 -->
+<div class="card" id="profile">
+  <h1 id="profTitle">프로필 설정</h1>
+  <p class="desc">이름과 사진을 정해 주세요.</p>
+  <div class="avatar" id="avatarBig">사진 없음</div>
+  <input type="file" id="file" class="hiddenfile" accept="image/*">
+  <button class="pill" onclick="document.getElementById('file').click()">사진 선택</button>
+  <input type="text" id="nameIn" class="nameinput" placeholder="이름 (예: 홍길동)" maxlength="10" autocomplete="off">
+  <div class="err" id="err3"></div>
+  <button class="btn dark" onclick="saveProfile()">시작하기</button>
+  <p class="hint" id="admHint" style="display:none"></p>
+  <p class="hint">사진은 이 기기에만 저장되고 서버로 올라가지 않아요.</p>
+  <button class="link" style="display:block;margin:0 auto" onclick="profileBack()">← 뒤로가기</button>
+</div>
+
+<!-- 6. 학년 선택 -->
+<div class="card wide" id="home">
+  <div class="top">
+    <div class="who"><div class="avatar sm" id="avatarSm"></div><b id="whoName"></b></div>
+    <div class="acts"><button class="link" id="toAdmin" style="display:none" onclick="show('admin')">관리자</button><button class="link" onclick="editFromHome()">프로필</button><button class="link" onclick="logout()">나가기</button></div>
+  </div>
+  <button class="grade-btn" onclick="openGrade(1)">1학년<span>1반 ~ 10반</span></button>
+  <button class="grade-btn" onclick="openGrade(2)">2학년<span>1반 ~ 10반</span></button>
+  <button class="grade-btn" onclick="openGrade(3)">3학년<span>1반 ~ 10반</span></button>
+  <a class="grade-btn" href="simulation.html">시뮬레이션<span>구조 · 규칙 시험 · 절약 계산</span></a>
+</div>
+
+<!-- 7. 반 선택 -->
+<div class="card wide" id="classes">
+  <div class="top"><button class="small" onclick="show('home')">← 뒤로가기</button><h2 id="gradeTitle"></h2></div>
+  <div class="class-grid" id="classGrid"></div>
+</div>
+
+<!-- 8. 교실 화면 -->
+<div class="card wide" id="room">
+  <div class="top"><button class="small" onclick="show('classes')">← 뒤로가기</button><h2 id="roomTitle"></h2></div>
+  <div class="summary" id="roomSum"></div>
+  <div id="roomTiles"></div>
+  <button class="btn" id="allOffBtn" onclick="allOff()">전부 끄기</button>
+  <div class="meta" id="roomMeta"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  /* ===== 설정 ===== */
+  // ★ 가입을 허용할 학교 이메일 도메인 (@ 뒤 부분). 예: ['pungsaeng.hs.kr']  — 비워 두면 아무 이메일이나 가입돼요(테스트용).
+  var ALLOWED_DOMAINS = ['ps.hs.kr'];
+  // ★ 관리자 이메일 (이 계정으로 로그인하면 관리자 화면이 열려요)
+  var ADMIN_EMAILS = ['2025_10611@ps.hs.kr'];
+  // ★ 발표 때 강사님·교수님이 쓸 데모 계정 이메일 (학교 이메일이 없어도 허용)
+  var DEMO_EMAILS = [];
+  var CLASS_COUNT = 10;
+
+  // 자동 종료: 오후 5시(17시)부터 다음날 아침 6시 전까지는 모든 반 기기가 꺼진 상태로 유지돼요.
+  var AUTO_OFF_HOUR = 17;   // 이 시각부터 자동 종료
+  var AUTO_END_HOUR = 6;    // 이 시각이 되면 자동 종료 해제
+  var WARN_MIN = 10;        // 종료 몇 분 전부터 공지를 띄울지
+
+  // 관리자 표시: 망치+렌치 아이콘 + 𝓓𝓮𝓿 (핑크)
+  var BADGE = '<span class="dev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20L14 10"/><path d="M12 6L18 12" stroke-width="4" stroke-linecap="butt"/><path d="M20 20L10.6 10.6"/><circle cx="8" cy="8" r="3" stroke-width="2" stroke-dasharray="13 6" transform="rotate(-80.6 8 8)"/></svg>𝓓𝓮𝓿</span>';
+
+  // 모든 기기의 접속기록을 한곳에 모으려면 Firebase 프로젝트를 만들고 아래에 값을 채우세요.
+  // 비워두면(null) 기록이 "그 기기 브라우저"에만 저장됩니다.
+  var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyA-jve8uwy7gHMYMctzWJ3bmbiQvEpFwx0",
+    authDomain: "test-sever-8b820.firebaseapp.com",
+    projectId: "test-sever-8b820",
+    storageBucket: "test-sever-8b820.firebasestorage.app",
+    messagingSenderId: "121487888999",
+    appId: "1:121487888999:web:e9d49f4d6b31cba2347ac2"
+  };
+
+  /* ===== 저장소 (사생활 보호모드에서 에러 나도 안 죽게) ===== */
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function ssGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function ssSet(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} }
+  function ssDel(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+
+  var db = null, fbAuth = null, authUser = null, authReady = false;
+  ALLOWED_DOMAINS = ALLOWED_DOMAINS.map(function (x) { return x.toLowerCase(); });
+  ADMIN_EMAILS = ADMIN_EMAILS.map(function (x) { return x.toLowerCase(); });
+  DEMO_EMAILS = DEMO_EMAILS.map(function (x) { return x.toLowerCase(); });
+  if (FIREBASE_CONFIG && typeof firebase !== 'undefined') {
+    try { firebase.initializeApp(FIREBASE_CONFIG); db = firebase.firestore(); fbAuth = firebase.auth(); } catch (e) { db = null; fbAuth = null; }
+  }
+
+  /* ===== 화면 전환 ===== */
+  function show(id) {
+    if (roomUnsub && id !== 'room') { roomUnsub(); roomUnsub = null; }
+    var c = document.querySelectorAll('.card');
+    for (var i = 0; i < c.length; i++) c[i].classList.remove('on');
+    document.getElementById(id).classList.add('on');
+    window.scrollTo(0, 0);
+    if (id === 'login') { if (authTab !== 'in') setTab('in', true); document.getElementById('pwIn').value = ''; document.getElementById('pw2In').value = ''; }
+    if (id === 'classes' && currentGrade) loadBadges();
+    if (id === 'admin') { fillAdmin(); renderLogs(); }
+    if (id === 'home') fillWho();
+  }
+
+  /* ===== 로그인 / 가입 (Firebase Authentication, 메일 인증 링크 방식) ===== */
+  var authTab = 'in', resendUntil = 0;
+  function emailOf(u) { return ((u && u.email) || '').toLowerCase(); }
+  function isAdmin() { return !!authUser && authUser.emailVerified && ADMIN_EMAILS.indexOf(emailOf(authUser)) >= 0; }
+  function loggedIn() { return !!authUser && authUser.emailVerified; }
+  function domainOk(email) {
+    email = (email || '').toLowerCase();
+    if (ADMIN_EMAILS.indexOf(email) >= 0 || DEMO_EMAILS.indexOf(email) >= 0) return true;
+    if (!ALLOWED_DOMAINS.length) return true;
+    return ALLOWED_DOMAINS.indexOf(email.split('@')[1] || '') >= 0;
+  }
+  function authMsg(e) {
+    var c = (e && e.code) || '';
+    if (window.console) console.log('auth error:', c, e);
+    if (c === 'auth/email-already-in-use') return '이미 가입된 이메일입니다. 로그인해 주세요.';
+    if (c === 'auth/invalid-email') return '이메일 형식이 올바르지 않습니다.';
+    if (c === 'auth/weak-password') return '비밀번호는 6자 이상이어야 합니다.';
+    if (c === 'auth/user-not-found' || c === 'auth/wrong-password' || c === 'auth/invalid-credential' || c === 'auth/invalid-login-credentials') return '이메일 또는 비밀번호가 올바르지 않습니다.';
+    if (c === 'auth/too-many-requests') return '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.';
+    if (c === 'auth/network-request-failed') return '서버에 연결하지 못했습니다. 파일로 직접 연 것이 아닌지, 광고 차단·VPN을 쓰고 있지 않은지 확인해 주세요. (auth/network-request-failed)';
+    if (c === 'auth/unauthorized-domain') return '이 주소는 아직 허용되지 않았습니다. Firebase의 승인된 도메인에 추가해야 합니다.';
+    if (c === 'auth/operation-not-supported-in-this-environment') return '파일로 직접 열면 로그인이 되지 않습니다. 웹 주소(GitHub Pages)로 접속해 주세요.';
+    if (c === 'auth/operation-not-allowed' || c === 'auth/configuration-not-found') return '이메일 로그인이 아직 켜져 있지 않습니다. Firebase에서 이메일/비밀번호 로그인을 사용 설정해야 합니다. (' + c + ')';
+    if (c === 'auth/invalid-api-key' || c === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.') return 'Firebase 설정값(apiKey)이 올바르지 않습니다.';
+    return '오류가 발생했습니다. (' + (c || 'unknown') + ')';
+  }
+  function setTab(t, keepErr) {
+    authTab = t;
+    document.getElementById('tabIn').className = t === 'in' ? 'sel' : '';
+    document.getElementById('tabUp').className = t === 'up' ? 'sel' : '';
+    document.getElementById('pw2In').style.display = t === 'up' ? 'block' : 'none';
+    document.getElementById('resetLink').style.display = t === 'in' ? 'block' : 'none';
+    document.getElementById('authBtn').textContent = t === 'in' ? '로그인' : '회원가입';
+    document.getElementById('loginDesc').textContent = t === 'in' ? '학교 이메일로 로그인' : '학교 이메일로 가입 (인증 메일이 발송됩니다)';
+    document.getElementById('pwIn').setAttribute('autocomplete', t === 'in' ? 'current-password' : 'new-password');
+    document.getElementById('pwIn').placeholder = t === 'in' ? '비밀번호' : '비밀번호 (6자 이상)';
+    if (!keepErr) document.getElementById('err1').textContent = '';
+  }
+  function submitAuth() {
+    var err = document.getElementById('err1'), btn = document.getElementById('authBtn');
+    if (!fbAuth) { err.textContent = '로그인 서비스를 불러오지 못했습니다. 새로고침해 주세요.'; return; }
+    var em = document.getElementById('emIn').value.trim().toLowerCase(), pw = document.getElementById('pwIn').value;
+    if (!em || !pw) { err.textContent = '이메일과 비밀번호를 입력해 주세요.'; return; }
+    var job;
+    if (authTab === 'up') {
+      if (!domainOk(em)) { err.textContent = '학교 이메일(@ps.hs.kr)로만 가입할 수 있습니다.'; return; }
+      if (pw !== document.getElementById('pw2In').value) { err.textContent = '비밀번호 확인이 일치하지 않습니다.'; return; }
+      job = fbAuth.createUserWithEmailAndPassword(em, pw).then(function (c) {
+        resendUntil = Date.now() + 60000;
+        return c.user.sendEmailVerification().catch(function (e) { document.getElementById('errV').textContent = '인증 메일을 보내지 못했습니다. "인증 메일 다시 보내기"를 눌러 주세요.'; });
+      });
+    } else {
+      job = fbAuth.signInWithEmailAndPassword(em, pw);
+    }
+    err.textContent = ''; btn.disabled = true;
+    job.catch(function (e) { err.textContent = authMsg(e); }).then(function () { btn.disabled = false; });
+  }
+  function resetPw() {
+    var em = document.getElementById('emIn').value.trim().toLowerCase(), err = document.getElementById('err1');
+    if (!fbAuth) return;
+    if (!em) { err.textContent = '이메일을 입력해 주세요.'; return; }
+    fbAuth.sendPasswordResetEmail(em).then(function () { err.textContent = ''; toast('비밀번호 재설정 메일을 보냈습니다', 3000); })
+      .catch(function (e) { err.textContent = authMsg(e); });
+  }
+  function checkVerified() {
+    var e = document.getElementById('errV'); e.textContent = '';
+    if (!authUser) return;
+    authUser.reload().then(function () { return authUser.getIdToken(true); }).then(function () {
+      if (authUser.emailVerified) route(); else e.textContent = '아직 인증되지 않았습니다. 메일의 링크를 눌렀는지 확인해 주세요.';
+    }).catch(function (x) { e.textContent = authMsg(x); });
+  }
+  function resendMail() {
+    var e = document.getElementById('errV'); e.textContent = '';
+    if (!authUser) return;
+    if (Date.now() < resendUntil) { toast('잠시 후 다시 시도해 주세요', 1800); return; }
+    authUser.sendEmailVerification().then(function () { resendUntil = Date.now() + 60000; toast('인증 메일을 다시 보냈습니다', 2000); })
+      .catch(function (x) { e.textContent = authMsg(x); });
+  }
+
+  // 로그인 상태에 따라 보여줄 화면을 정한다
+  function route() {
+    if (!authReady) return;
+    if (!authUser) { stopBeat(); ssDel('user'); ssDel('logged'); show('login'); return; }
+    if (!authUser.emailVerified) { document.getElementById('vMail').textContent = authUser.email; show('verify'); return; }
+    if (!domainOk(authUser.email)) { document.getElementById('err1').textContent = '학교 이메일(@ps.hs.kr)만 사용할 수 있습니다.'; fbAuth.signOut(); return; }
+    var p = myProfile();
+    if (!p || !p.name) { goProfile(isAdmin() ? 'admin' : 'user', true); return; }
+    enterApp(p.name);
+  }
+  function enterApp(name) {
+    ssSet('user', name);
+    if (!ssGet('logged')) { touchUser(name, curRole(), true); ssSet('logged', '1'); }
+    startBeat(); beat(); autoOffScan();
+    show(isAdmin() ? 'admin' : 'home');
+  }
+
+  /* ===== 프로필 ===== */
+  var tempPhoto = null;
+  function setAvatar(el, photo) {
+    el.style.backgroundImage = photo ? 'url(' + photo + ')' : '';
+    if (el.id === 'avatarBig') el.textContent = photo ? '' : '사진 없음';
+  }
+  var profMode = 'user', pendingLog = false, returnTo = 'home';
+  function profKey() { return 'profile_' + (authUser ? authUser.uid : 'x'); }
+  function myProfile() { return lsGet(profKey()); }
+  function goProfile(mode, isLogin) {
+    profMode = mode; pendingLog = !!isLogin;   // isLogin: 로그인 직후 처음 설정하는 경우
+    returnTo = document.getElementById('home').classList.contains('on') ? 'home' : 'admin';
+    var p = myProfile() || {};
+    tempPhoto = p.photo || null;
+    document.getElementById('nameIn').value = p.name || '';
+    document.getElementById('err3').textContent = '';
+    document.getElementById('profTitle').textContent = mode === 'admin' ? '관리자 프로필' : '프로필 설정';
+    var h = document.getElementById('admHint');
+    h.style.display = mode === 'admin' ? 'block' : 'none';
+    h.innerHTML = '이름 뒤에 ' + BADGE + ' 표시가 붙어요.';
+    setAvatar(document.getElementById('avatarBig'), tempPhoto);
+    show('profile');
+  }
+  function profileBack() {
+    if (pendingLog) logout();
+    else show(profMode === 'admin' ? returnTo : 'home');
+  }
+
+  // 사진 불러오기: 아이폰에서 사진이 너무 크거나(HEIC 등) 메모리가 모자라는 문제를 피하려고
+  // 불러온 뒤 canvas로 256x256 정사각형으로 줄여서 JPEG로 저장한다.
+  document.getElementById('file').addEventListener('change', function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function () {
+      try {
+        var S = 256, cv = document.createElement('canvas');
+        cv.width = S; cv.height = S;
+        var w = img.naturalWidth, h = img.naturalHeight, m = Math.min(w, h);
+        cv.getContext('2d').drawImage(img, (w - m) / 2, (h - m) / 2, m, m, 0, 0, S, S);
+        tempPhoto = cv.toDataURL('image/jpeg', 0.85);
+        setAvatar(document.getElementById('avatarBig'), tempPhoto);
+        document.getElementById('err3').textContent = '';
+      } catch (e) {
+        document.getElementById('err3').textContent = '사진을 처리하지 못했어요. 다른 사진을 골라 주세요.';
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () {
+      document.getElementById('err3').textContent = '이 사진은 열 수 없어요. 다른 사진을 골라 주세요.';
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+    ev.target.value = '';   // 같은 사진을 다시 골라도 동작하게
+  });
+
+  function saveProfile() {
+    var name = document.getElementById('nameIn').value.trim();
+    if (!name) { document.getElementById('err3').textContent = '이름을 입력해 주세요.'; return; }
+    var data = { name: name, photo: tempPhoto };
+    if (!lsSet(profKey(), data)) { data.photo = null; lsSet(profKey(), data); }
+    if (pendingLog) { pendingLog = false; enterApp(name); return; }
+    ssSet('user', name);
+    touchUser(name, curRole(), false);
+    show(profMode === 'admin' ? returnTo : 'home');
+  }
+  function fillAdmin() {
+    var p = myProfile() || { name: '관리자' };
+    document.getElementById('admName').innerHTML = esc(p.name) + BADGE;
+    setAvatar(document.getElementById('avatarAdm'), p.photo);
+  }
+  function fillWho() {
+    var adm = isAdmin();
+    var p = myProfile() || { name: ssGet('user') || '' };
+    document.getElementById('whoName').innerHTML = esc(p.name) + (adm ? BADGE : '');
+    setAvatar(document.getElementById('avatarSm'), p.photo);
+    document.getElementById('toAdmin').style.display = adm ? 'inline-block' : 'none';
+  }
+  function editFromHome() { goProfile(isAdmin() ? 'admin' : 'user', false); }
+
+  /* ===== 접속 기록 (사람 1명당 한 줄) ===== */
+  var ONLINE_MS = 130000, BEAT_MS = 60000, beatTimer = null, myIP = null;
+
+  function deviceId() {
+    var d = lsGet('deviceId');
+    if (!d) { d = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36); lsSet('deviceId', d); }
+    return d;
+  }
+  function curRole() { return isAdmin() ? '관리자' : '일반'; }
+  function myKey() { return authUser ? authUser.uid : deviceId(); }
+
+  // IP는 브라우저가 스스로 알 수 없어서 외부 서비스(ipify)에 물어본다. 4초 안에 못 받으면 '확인불가'
+  function getIP() {
+    if (myIP) return Promise.resolve(myIP);
+    return new Promise(function (resolve) {
+      var done = false;
+      var t = setTimeout(function () { if (!done) { done = true; resolve('확인불가'); } }, 4000);
+      fetch('https://api.ipify.org?format=json').then(function (r) { return r.json(); })
+        .then(function (j) { if (!done) { done = true; clearTimeout(t); myIP = j.ip || '확인불가'; resolve(myIP); } })
+        .catch(function () { if (!done) { done = true; clearTimeout(t); resolve('확인불가'); } });
+    });
+  }
+
+  // 저장소 (Firebase 있으면 거기, 없으면 이 기기)
+  function dbGetUser(k) {
+    if (db) return db.collection('users').doc(k).get().then(function (d) { return d.exists ? d.data() : null; });
+    return Promise.resolve((lsGet('users') || {})[k] || null);
+  }
+  function dbSetUser(k, data) {
+    if (db) return db.collection('users').doc(k).set(data, { merge: true });
+    var all = lsGet('users') || {}; all[k] = Object.assign(all[k] || {}, data); lsSet('users', all); return Promise.resolve();
+  }
+  function dbUpdateUser(k, data) {   // 이미 있는 기록만 고침 (삭제된 건 다시 안 살아남)
+    if (db) return db.collection('users').doc(k).update(data);
+    var all = lsGet('users') || {}; if (all[k]) { Object.assign(all[k], data); lsSet('users', all); } return Promise.resolve();
+  }
+  function dbDelUser(k) {
+    if (db) return db.collection('users').doc(k).delete();
+    var all = lsGet('users') || {}; delete all[k]; lsSet('users', all); return Promise.resolve();
+  }
+  function dbAllUsers() {
+    if (db) return db.collection('users').get().then(function (s) { var a = []; s.forEach(function (d) { var x = d.data(); x._key = d.id; a.push(x); }); return a; });
+    var all = lsGet('users') || {};
+    return Promise.resolve(Object.keys(all).map(function (k) { var x = all[k]; x._key = k; return x; }));
+  }
+
+  // 로그인하면 기록 갱신. 같은 사람은 한 줄만 유지하고 접속 횟수만 올라간다.
+  function touchUser(name, role, isLogin) {
+    var key = myKey(), now = Date.now();
+    if (!isLogin) { dbUpdateUser(key, { name: name }).catch(function () {}); return; }
+    Promise.all([dbGetUser(key), getIP()]).then(function (r) {
+      var old = r[0];
+      return dbSetUser(key, { name: name, role: role, email: emailOf(authUser), ip: r[1], seen: Date.now(), last: now,
+        count: ((old && old.count) || 0) + 1, first: (old && old.first) || now });
+    }).catch(function () {});
+  }
+  // 켜져 있는 동안 1분마다 "나 접속중" 신호
+  function beat() { if (!document.hidden) dbUpdateUser(myKey(), { seen: Date.now() }).catch(function () {}); }
+  function startBeat() { stopBeat(); beatTimer = setInterval(beat, BEAT_MS); }
+  function stopBeat() { if (beatTimer) clearInterval(beatTimer); beatTimer = null; }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && loggedIn()) beat(); });
+
+  function fmt(t) {
+    if (!t) return '-';
+    return new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderLogs() {
+    document.getElementById('logNotice').textContent = db
+      ? '가입한 모든 사람의 접속 기록이 표시됩니다. 초록 원은 지금 접속 중, 빨간 원은 접속 중이 아닌 사람이에요.'
+      : '지금은 이 기기에서 접속한 기록만 보여요. 모든 기기의 기록을 보려면 코드의 FIREBASE_CONFIG를 설정해야 해요.';
+    dbAllUsers().then(drawLogs).catch(function () {
+      document.getElementById('logBox').innerHTML = '<div class="empty">기록을 불러오지 못했어요.</div>';
+    });
+  }
+  function drawLogs(list) {
+    var box = document.getElementById('logBox'), now = Date.now();
+    if (!list.length) { box.innerHTML = '<div class="empty">아직 접속 기록이 없어요.</div>'; return; }
+    list.sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
+    var h = '<table><tr><th>이름</th><th>구분</th><th>이메일</th><th>IP</th><th>접속</th><th>마지막 접속</th><th></th></tr>';
+    list.forEach(function (r) {
+      var on = r.seen && (now - r.seen < ONLINE_MS);
+      h += '<tr><td><span class="dot ' + (on ? 'on' : 'off') + '"></span>' + esc(r.name || '') + (r.role === '관리자' ? BADGE : '') +
+           (on ? '' : '<span class="away">(안들어옴)</span>') + '</td>' +
+           '<td><span class="tag' + (r.role === '관리자' ? ' adm' : '') + '">' + esc(r.role || '') + '</span></td>' +
+           '<td>' + esc(r.email || '-') + '</td>' + '<td>' + esc(r.ip || '-') + '</td>' +
+           '<td><span class="cnt">' + (r.count || 1) + '회</span></td>' +
+           '<td>' + fmt(r.last) + '</td>' +
+           '<td><button class="del" data-k="' + esc(r._key) + '">삭제</button></td></tr>';
+    });
+    box.innerHTML = h + '</table>';
+  }
+  document.getElementById('logBox').addEventListener('click', function (e) {
+    var b = e.target.closest ? e.target.closest('.del') : null;
+    if (!b) return;
+    if (confirm('이 기록을 목록에서 삭제할까요?')) dbDelUser(b.getAttribute('data-k')).then(renderLogs).catch(function () {});
+  });
+  setInterval(function () { if (document.getElementById('admin').classList.contains('on')) renderLogs(); }, 15000);
+
+  /* ===== 학년 / 반 ===== */
+  var currentGrade = 0;
+  function openGrade(g) {
+    currentGrade = g;
+    document.getElementById('gradeTitle').textContent = g + '학년';
+    var h = '';
+    for (var c = 1; c <= CLASS_COUNT; c++) h += '<button class="class-btn" onclick="openRoom(' + c + ')">' + c + '반<span id="cb' + c + '"></span></button>';
+    document.getElementById('classGrid').innerHTML = h;
+    show('classes');
+  }
+  /* ===== 교실별 기기 상태 ===== */
+  var roomUnsub = null, roomG = 0, roomC = 0, room = null;
+
+  function roomKey(g, c) { return g + '-' + c; }
+  function dbGetRoom(k) {
+    if (db) return db.collection('rooms').doc(k).get().then(function (d) { return d.exists ? d.data() : null; });
+    return Promise.resolve((lsGet('rooms') || {})[k] || null);
+  }
+  function dbSetRoom(k, data) {
+    if (db) return db.collection('rooms').doc(k).set(data);
+    var all = lsGet('rooms') || {}; all[k] = data; lsSet('rooms', all); return Promise.resolve();
+  }
+  function dbAllRooms() {
+    if (db) return db.collection('rooms').get().then(function (s) { var m = {}; s.forEach(function (d) { m[d.id] = d.data(); }); return m; });
+    return Promise.resolve(lsGet('rooms') || {});
+  }
+  function defRoom() { return { ac: { on: false, mode: 'cool', temp: 24 }, light: false, fan: false, stay: '', by: '', byAdmin: false, t: 0 }; }
+  function normRoom(d) {
+    var r = defRoom();
+    if (d) {
+      if (d.ac) r.ac = Object.assign(r.ac, d.ac);
+      r.light = !!d.light; r.fan = !!d.fan; r.stay = d.stay || ''; r.by = d.by || ''; r.byAdmin = !!d.byAdmin; r.t = d.t || 0;
+    }
+    return r;
+  }
+  function countOn(r) { return (r.ac && r.ac.on ? 1 : 0) + (r.light ? 1 : 0) + (r.fan ? 1 : 0); }
+
+  // 반 목록 버튼 밑에 "켜짐 N개" 표시
+  function loadBadges() {
+    dbAllRooms().then(function (m) {
+      for (var c = 1; c <= CLASS_COUNT; c++) {
+        var el = document.getElementById('cb' + c), r = m[roomKey(currentGrade, c)];
+        if (!el) continue;
+        if (!r) { el.textContent = ''; el.className = ''; continue; }
+        var n = countOn(r);
+        el.textContent = (n ? '켜짐 ' + n + '개' : '모두 꺼짐') + (isStay(r) ? ' · 사람 있음' : '');
+        el.className = n ? 'on' : '';
+      }
+    }).catch(function () {});
+  }
+
+  function openRoom(c) {
+    roomG = currentGrade; roomC = c; room = defRoom();
+    document.getElementById('roomTitle').textContent = roomG + '학년 ' + roomC + '반';
+    renderRoom();
+    show('room');
+    var k = roomKey(roomG, roomC);
+    dbGetRoom(k).then(function (d) { room = normRoom(d); renderRoom(); }).catch(function () {});
+    if (db) roomUnsub = db.collection('rooms').doc(k).onSnapshot(function (d) { room = normRoom(d.exists ? d.data() : null); renderRoom(); });
+  }
+
+  var ICON = {
+    ac: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="9" rx="2"/><path d="M7 17v2.5M12 17v3.5M17 17v2.5"/></svg>',
+    light: '<svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="6"/><path d="M9.5 18.5h5M10.5 21h3"/></svg>',
+    stay: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-4 3.2-6 7-6s7 2 7 6"/></svg>',
+    fan: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.6"/><ellipse cx="12" cy="6.3" rx="2.4" ry="4"/><ellipse cx="12" cy="17.7" rx="2.4" ry="4"/><ellipse cx="6.3" cy="12" rx="4" ry="2.4"/><ellipse cx="17.7" cy="12" rx="4" ry="2.4"/></svg>'
+  };
+  function tile(key, name, on, stText, extra) {
+    return '<div class="tile' + (on ? ' on' : '') + '"><div class="tile-row">' +
+      '<div class="tile-ic">' + ICON[key] + '</div>' +
+      '<div class="tile-tx"><div class="tile-name">' + name + '</div><div class="tile-st">' + stText + '</div></div>' +
+      '<button class="sw" aria-label="' + name + ' 켜기/끄기" onclick="toggleDev(\'' + key + '\')"></button></div>' + (extra || '') + '</div>';
+  }
+  function renderRoom() {
+    var ac = room.ac, n = countOn(room);
+    var acStat = ac.on ? ('켜짐 · ' + (ac.mode === 'heat' ? '난방' : '냉방') + ' ' + ac.temp + '℃') : '꺼짐';
+    var acExtra = ac.on ? '<div class="acopt"><div class="seg">' +
+      '<button class="' + (ac.mode !== 'heat' ? 'sel' : '') + '" onclick="setMode(\'cool\')">냉방</button>' +
+      '<button class="' + (ac.mode === 'heat' ? 'sel' : '') + '" onclick="setMode(\'heat\')">난방</button></div>' +
+      '<div class="temp"><button onclick="stepTemp(-1)">−</button><b>' + ac.temp + '℃</b><button onclick="stepTemp(1)">+</button></div></div>' : '';
+    document.getElementById('roomTiles').innerHTML =
+      tile('ac', '에어컨', ac.on, acStat, acExtra) +
+      tile('light', '교실 불', room.light, room.light ? '켜짐' : '꺼짐') +
+      tile('fan', '선풍기', room.fan, room.fan ? '켜짐' : '꺼짐') +
+      tile('stay', '교실에 사람이 있어요', isStay(room), isStay(room) ? '자동 종료에서 제외 중 (오늘 밤까지)' : hourText() + '에 자동으로 꺼져요');
+    document.getElementById('roomSum').innerHTML = n ? '지금 <b>' + n + '개</b>가 켜져 있어요' : '모두 꺼져 있어요';
+    var btn = document.getElementById('allOffBtn');
+    btn.className = n ? 'btn warn' : 'btn off';
+    var meta = room.t ? '마지막 변경 ' + fmt(room.t) + (room.by ? ' · ' + esc(room.by) + (room.byAdmin ? BADGE : '') : '') : '아직 변경 기록이 없어요';
+    if (!db) meta += '<br>지금은 이 기기에만 저장돼요. 모든 기기에서 같이 보려면 FIREBASE_CONFIG 설정이 필요해요.';
+    document.getElementById('roomMeta').innerHTML = meta;
+  }
+  function myName() {
+    var p = myProfile();
+    return (p && p.name) || ssGet('user') || '';
+  }
+  function saveRoom() {
+    room.by = myName(); room.byAdmin = isAdmin(); room.t = Date.now();
+    renderRoom();
+    dbSetRoom(roomKey(roomG, roomC), room).catch(function () { toast('저장하지 못했어요'); });
+  }
+  function toggleDev(k) {
+    if (k === 'stay') {
+      if (isStay(room)) {
+        room.stay = '';
+        if (inOffWindow()) { room.ac.on = false; room.light = false; room.fan = false; toast('자동 종료 시간이라 모두 꺼졌어요', 2500); }
+      } else room.stay = dayKey();
+      saveRoom(); return;
+    }
+    var willOn = (k === 'ac') ? !room.ac.on : !room[k];
+    if (willOn && inOffWindow() && !isStay(room)) {
+      toast('자동 종료 시간이에요. 교실에 사람이 있다면 먼저 "교실에 사람이 있어요"를 켜 주세요.', 3500);
+      return;
+    }
+    if (k === 'ac') room.ac.on = !room.ac.on; else room[k] = !room[k];
+    saveRoom();
+  }
+  function setMode(m) { room.ac.mode = m; saveRoom(); }
+  function stepTemp(d) { room.ac.temp = Math.max(18, Math.min(30, room.ac.temp + d)); saveRoom(); }
+  function allOff() {
+    if (!countOn(room)) return;
+    room.ac.on = false; room.light = false; room.fan = false; saveRoom(); toast('모두 껐어요');
+  }
+
+  function toast(m, ms) {
+    var t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block';
+    setTimeout(function () { t.style.display = 'none'; }, ms || 1500);
+  }
+
+  function logout() {
+    var p = (authUser && loggedIn()) ? dbUpdateUser(myKey(), { seen: 0 }).catch(function () {}) : Promise.resolve();
+    stopBeat(); ssDel('user'); ssDel('logged'); show('login');
+    p.then(function () { if (fbAuth) fbAuth.signOut(); });
+  }
+
+  /* ===== 자동 종료 (오후 5시 이후) ===== */
+  // 한국 시간은 UTC+9 로 직접 계산 (기기 시간대 설정과 상관없이 동작)
+  function kstDate(shiftH) { return new Date(Date.now() + 9 * 3600000 - (shiftH || 0) * 3600000); }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function dayKey() {   // 새벽 6시를 하루의 경계로 봐서, 밤 12시를 넘겨도 같은 "오늘 밤"으로 계산
+    var d = kstDate(AUTO_END_HOUR);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function inOffWindow() { var h = kstDate().getUTCHours(); return h >= AUTO_OFF_HOUR || h < AUTO_END_HOUR; }
+  function isStay(r) { return !!r && r.stay === dayKey(); }
+  function hourText() { return (AUTO_OFF_HOUR > 12 ? '오후 ' + (AUTO_OFF_HOUR - 12) : '오전 ' + AUTO_OFF_HOUR) + '시'; }
+
+  function updateBanner() {
+    var b = document.getElementById('banner'), d = kstDate();
+    var now = d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds();
+    var left = AUTO_OFF_HOUR * 3600 - now;
+    if (left > 0 && left <= WARN_MIN * 60 && loggedIn()) {
+      b.innerHTML = '<b>' + Math.floor(left / 60) + ':' + pad2(left % 60) + ' 뒤</b> ' + hourText() + '에 모든 교실의 에어컨·불·선풍기가 자동으로 꺼져요.<br>교실에 사람이 남아 있다면 그 반 화면에서 "교실에 사람이 있어요"를 켜 주세요.';
+      b.style.display = 'block'; document.body.classList.add('hasBanner');
+    } else {
+      b.style.display = 'none'; document.body.classList.remove('hasBanner');
+    }
+    if (left === 0) autoOffScan();
+  }
+
+  // 자동 종료 시간대면, "사람 있음" 체크가 없는 반의 켜진 기기를 모두 끈다.
+  // 페이지가 열려 있는 아무 기기나 실행하고, 여러 기기가 동시에 하지 않도록 45초에 한 번만 돌게 한다.
+  function autoOffScan() {
+    if (!inOffWindow() || !loggedIn()) return;
+    var gate;
+    if (db) {
+      gate = db.collection('meta').doc('autooff').get().then(function (g) {
+        if (g.exists && Date.now() - g.data().t < 45000) return false;
+        return db.collection('meta').doc('autooff').set({ t: Date.now() }).then(function () { return true; });
+      });
+    } else {
+      var last = lsGet('autooffT') || 0;
+      if (Date.now() - last < 45000) return;
+      lsSet('autooffT', Date.now()); gate = Promise.resolve(true);
+    }
+    gate.then(function (go) {
+      if (!go) return;
+      return dbAllRooms().then(function (m) {
+        var dk = dayKey(), jobs = [];
+        Object.keys(m).forEach(function (key) {
+          var r = m[key];
+          if (countOn(r) > 0 && r.stay !== dk) {
+            r.ac = r.ac || {}; r.ac.on = false; r.light = false; r.fan = false;
+            r.by = '자동 종료'; r.byAdmin = false; r.t = Date.now();
+            jobs.push(dbSetRoom(key, r));
+          }
+        });
+        return Promise.all(jobs);
+      }).then(function () {
+        if (document.getElementById('room').classList.contains('on')) dbGetRoom(roomKey(roomG, roomC)).then(function (d) { room = normRoom(d); renderRoom(); });
+        if (document.getElementById('classes').classList.contains('on')) loadBadges();
+      });
+    }).catch(function () {});
+  }
+  setInterval(autoOffScan, 60000);
+
+  /* ===== 시계 ===== */
+  function tick() {
+    var now = new Date();
+    document.getElementById('time').textContent = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour12: false });
+    var k = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Seoul' })), d = ['일','월','화','수','목','금','토'];
+    document.getElementById('date').textContent = k.getFullYear() + '.' + (k.getMonth() + 1) + '.' + k.getDate() + ' (' + d[k.getDay()] + ') 한국 표준시';
+  }
+  function tick2() { tick(); updateBanner(); }
+  tick2(); setInterval(tick2, 1000);
+
+  /* ===== 시작: 로그인 상태 확인 ===== */
+  if (fbAuth) {
+    fbAuth.onAuthStateChanged(function (u) { authUser = u; authReady = true; route(); });
+  } else {
+    document.getElementById('err1').textContent = '로그인 서비스를 불러오지 못했습니다. 새로고침해 주세요.';
+  }
+  if (location.protocol === 'file:') document.getElementById('err1').textContent = '파일로 직접 열면 로그인이 되지 않습니다. 웹 주소(GitHub Pages)로 접속해 주세요.';
+</script>
+</body>
+</html>
